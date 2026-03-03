@@ -15,6 +15,12 @@
     register: omd_status_output
 
 
+  - name: Check OMD 
+    ansible.builtin.shell:
+      cmd: "su - {{ checkmk_site }} -c 'omd version'"
+    register: omd_version_output
+
+
   - name: Display Stats
     ansible.builtin.debug:
       var: omd_status_output.stdout_lines
