@@ -1,0 +1,51 @@
+---
+- hosts: checkmk_dev
+  gather_facts: true
+  become: true
+  become_user: root
+  vars:
+    PLUGDIR1: "/omd/sites/{{ checkmk_site }}/local/lib/check_mk/base/plugins/agent_based"
+    PLUGDIR2: "/omd/sites/{{ checkmk_site}}/local/lib/python3/cmk_addons/plugins"
+    NOTICE1: "/omd/sites/{{ checkmk_site }}/local/share/check_mk/notifications"
+
+
+  tasks:
+  - name: Check OMD 
+    ansible.builtin.shell:
+      cmd: "su - {{ checkmk_site }} -c 'omd version'"
+    register: omd_version_output
+
+
+  - name: Check Plugins
+    ansible.builtin.shell:
+      cmd: "su - {{ checkmk_site }} -c 'mkp list'"
+    register: plugins_list_output
+
+  - name: Sites List
+    ansible.builtin.shell:
+      cmd: "su - {{ checkmk_site }} -c 'ls /omd/sites'"
+    register: sites_list_output
+
+
+  - name: Checkmk Python Modules
+    ansible.builtin.shell:
+      cmd: "su - {{checkmk_site }} -c 'find ~/local/lib/python3/ -type d -name *.*-info'"
+    register: python_modules_output
+
+  - name: Display Stats
+    ansible.builtin.debug:
+      var: plugins_list_output.stdout_lines
+
+  - name: Display Sites
+    ansible.builtin.debug:
+      var: sites_list_output.stdout_lines
+
+
+  - name: Display OMD Version
+    ansible.builtin.debug:
+      var: omd_version_output.stdout_lines
+
+
+  - name: List Python Mods
+    ansible.builtin.debug:
+      var: python_modules_output.stdout_lines

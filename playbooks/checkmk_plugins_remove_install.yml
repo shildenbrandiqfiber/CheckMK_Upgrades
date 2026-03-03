@@ -1,0 +1,142 @@
+---
+- name: CheckMK Plugin Refresh - Disable Current and Install from Git
+  hosts: 
+  become: true
+  vars:
+    checkmk_site_name: "{{ checkmk_site }}"
+    plugin_repo_url: "{{ plugin_repo }}"             # Git repo URL passed at runtime
+    plugin_repo_branch: "{{ plugin_branch | default('main') }}"
+    plugin_clone_dir: "/tmp/checkmk-plugins"
+    plugin_extension: ".mkp"                          # File extension for plugin packages
+
+  tasks:
+    # --- Gather current plugins ---
+    - name: List all installed MKP plugins
+      ansible.builtin.command:
+        cmd: "omd su {{ checkmk_site_name }} -- mkp list"
+      register: mkp_list_raw
+      changed_when: false
+
+    - name: Display currently installed plugins
+      ansible.builtin.debug:
+        msg: "{{ mkp_list_raw.stdout }}"
+
+    - name: Parse installed plugin names
+      ansible.builtin.shell: |
+        omd su {{ checkmk_site_name }} -- mkp list 2>/dev/null | awk 'NR>2 && NF>0 {print $1}' | grep -v '^-' | grep -v '^$'
+      register: installed_plugins
+      changed_when: false
+      failed_when: false
+
+    # --- Disable all current plugins ---
+    - name: Disable all installed MKP plugins
+      ansible.builtin.command:
+        cmd: "omd su {{ checkmk_site_name }} -- mkp disable {{ item }}"
+      loop: "{{ installed_plugins.stdout_lines }}"
+      when: installed_plugins.stdout_lines | length > 0
+      register: disable_result
+      failed_when: false
+      changed_when: "'disabled' in disable_result.stdout | default('')"
+
+    - name: Display disabled plugins
+      ansible.builtin.debug:
+        msg: "Disabled {{ installed_plugins.stdout_lines | length }} plugin(s)"
+      when: installed_plugins.stdout_lines | length > 0
+
+    - name: No plugins to disable
+      ansible.builtin.debug:
+        msg: "No existing plugins found to disable."
+      when: installed_plugins.stdout_lines | length == 0
+
+    # --- Clean up old clone if present ---
+    - name: Remove previous plugin repo clone
+      ansible.builtin.file:
+        path: "{{ plugin_clone_dir }}"
+        state: absent
+
+    # --- Clone the new plugin repo ---
+    - name: Install git if not present
+      ansible.builtin.apt:
+        name: git
+        state: present
+        update_cache: true
+
+    - name: Clone plugin repository
+      ansible.builtin.git:
+        repo: "{{ plugin_repo_url }}"
+        dest: "{{ plugin_clone_dir }}"
+        version: "{{ plugin_repo_branch }}"
+        force: true
+
+    # --- Find and install new plugins ---
+    - name: Find all MKP plugin files in repo
+      ansible.builtin.find:
+        paths: "{{ plugin_clone_dir }}"
+        patterns: "*{{ plugin_extension }}"
+        recurse: true
+      register: plugin_files
+
+    - name: Display plugins found in repo
+      ansible.builtin.debug:
+        msg: "Found {{ plugin_files.files | length }} plugin(s) to install: {{ plugin_files.files | map(attribute='path') | map('basename') | list }}"
+
+    - name: Fail if no plugins found in repo
+      ansible.builtin.fail:
+        msg: "No {{ plugin_extension }} files found in repository {{ plugin_repo_url }}"
+      when: plugin_files.files | length == 0
+
+    - name: Install new MKP plugins
+      ansible.builtin.command:
+        cmd: "omd su {{ checkmk_site_name }} -- mkp install {{ item.path }}"
+      loop: "{{ plugin_files.files }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+      register: install_result
+      changed_when: true
+
+    - name: Enable newly installed plugins
+      ansible.builtin.command:
+        cmd: "omd su {{ checkmk_site_name }} -- mkp enable {{ item.path | basename | regex_replace(plugin_extension + '$', '') }}"
+      loop: "{{ plugin_files.files }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+      register: enable_result
+      failed_when: false
+      changed_when: true
+
+    # --- Restart site to apply changes ---
+    - name: Restart CheckMK site to apply plugin changes
+      ansible.builtin.command:
+        cmd: "omd restart {{ checkmk_site_name }}"
+      changed_when: true
+      register: omd_restart_result
+      failed_when: false
+
+    - name: Force kill remaining processes if restart failed
+      ansible.builtin.shell: |
+        pkill -9 -u {{ checkmk_site_name }} || true
+        sleep 3
+        fuser -k 5001/tcp || true
+        sleep 2
+        omd start {{ checkmk_site_name }}
+      when:
+        - omd_restart_result.rc is defined
+        - omd_restart_result.rc != 0
+      changed_when: true
+
+    # --- Verify ---
+    - name: List plugins after installation
+      ansible.builtin.command:
+        cmd: "omd su {{ checkmk_site_name }} -- mkp list"
+      register: mkp_list_post
+      changed_when: false
+
+    - name: Display updated plugin list
+      ansible.builtin.debug:
+        msg: "{{ mkp_list_post.stdout }}"
+
+    # --- Cleanup ---
+    - name: Remove cloned plugin repo
+      ansible.builtin.file:
+        path: "{{ plugin_clone_dir }}"
+        state: absent

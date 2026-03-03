@@ -1,0 +1,67 @@
+---
+- name: CheckMK Version Check and Upgrade
+  hosts: checkmk_dev
+  become: true
+  vars:
+    checkmk_versions:
+      "2.3.0p31": "2.3.0p42"
+      "2.3.0p34": "2.3.0p42"
+      "2.3.0p42": "2.4.0p21"
+    checkmk_edition: "cee"
+    checkmk_site_name: "{{ checkmk_site }}"
+    checkmk_newsite: "{{ checkmk_backup }}"
+
+  tasks:
+    - name: Get installed CheckMK package version
+      ansible.builtin.shell: |
+        omd version {{ checkmk_site_name }} | grep -oP '[\d.]+p\d+'
+      register: installed_version_raw
+      changed_when: false
+      failed_when: installed_version_raw.rc != 0
+
+    - name: Set installed version fact
+      ansible.builtin.set_fact:
+        installed_version: "{{ installed_version_raw.stdout | trim }}"
+
+    - name: Display current installed version
+      ansible.builtin.debug:
+        msg: "Current CheckMK version: {{ installed_version }}.{{ checkmk_edition }}"
+
+
+    - name: Backup OMD Site 
+      ansible.builtin.shell:
+        cmd: "cp -r /omd/sites/{{ checkmk_site_name }} /omd/sites/site_backup"
+
+
+
+
+    - name: Display currently installed plugins
+      ansible.builtin.debug:
+        msg: "{{ mkp_list_raw.stdout }}"
+
+    - name: Parse installed plugin names
+      ansible.builtin.shell: |
+        omd su {{ checkmk_site_name }} -- mkp list 2>/dev/null | awk 'NR>2 && NF>0 {print $1}' | grep -v '^-' | grep -v '^$'
+      register: installed_plugins
+      changed_when: false
+      failed_when: false
+
+    # --- Disable all current plugins ---
+    - name: Disable all installed MKP plugins
+      ansible.builtin.command:
+        cmd: "omd su {{ checkmk_site_name }} -- mkp disable {{ item }}"
+      loop: "{{ installed_plugins.stdout_lines }}"
+      when: installed_plugins.stdout_lines | length > 0
+      register: disable_result
+      failed_when: false
+      changed_when: "'disabled' in disable_result.stdout | default('')"
+
+    - name: Display disabled plugins
+      ansible.builtin.debug:
+        msg: "Disabled {{ installed_plugins.stdout_lines | length }} plugin(s)"
+      when: installed_plugins.stdout_lines | length > 0
+
+    - name: No plugins to disable
+      ansible.builtin.debug:
+        msg: "No existing plugins found to disable."
+      when: installed_plugins.stdout_lines | length == 0

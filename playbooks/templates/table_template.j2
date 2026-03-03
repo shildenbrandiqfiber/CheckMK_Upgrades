@@ -1,0 +1,8 @@
+
+| {{ "Header1" |ljust(10) }} | {{ "Header2" |ljust(10) }} | {{ "Header3" |ljust(10) }} |
+|{% for _ in range(14) -%}-{% endfor %}|{% for _ in range(14) -%}-{% endfor %}|{% for _ in range(14) -%}-{% endfor %}|
+{% for line in output_lines %}
+
+| {{ line.split(',')[0] |ljust(10) }} | {{ line.split(',')[1] |ljust(10) }} | {{ line.split(',')[2] |ljust(10) }} |
+{% endfor %}
+

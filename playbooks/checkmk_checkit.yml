@@ -1,0 +1,20 @@
+---
+- hosts: checkmk
+  gather_facts: true
+  become: true
+  become_user: root
+#  vars:
+#    checkmk_site_name: "{{ checkmk_site_name }}"
+
+  tasks:
+  - name: Check OMD 
+    ansible.builtin.command:
+      cmd: "omd status"
+    become: true
+    become_user: "{{ checkmk_site_name }}"
+    register: omd_status_output
+
+
+  - name: Display Stats
+    ansible.builtin.debug:
+      var: omd_status_output.stdout_lines

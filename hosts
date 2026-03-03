@@ -1,0 +1,32 @@
+[local]
+localhost ansible_connection=local ansible_python_interpreter="/opt/homebrew/bin/python3" ansible_host=127.0.0.1
+
+[checkmk_dev]
+10.7.1.106 checkmk_site=devmonitor checkmk_backup=dev_monitoring_new
+
+[cmk_cpk]
+10.15.10.210 checkmk_site=cpk_monitoring checkmk_backup=cpk_backup
+
+[cmk_jax]
+10.7.1.210 checkmk_site=monitoring checkmk_backup=jax_backup
+
+[cmk_gnv]
+10.9.1.209 checkmk_site=gnv_monitoring checkmk_backup=gnv_backup
+
+[cmk_sav]
+10.10.1.56 checkmk_site=sav_monitoring checkmk_backup=sav_backup
+
+[cmk_chs]
+10.11.1.56 checkmk_site=chs_monitoring checkmk_backup=chs_backup
+
+[checkmk:vars]
+ansible_user=iqfiber
+
+[checkmk:children]
+cmk_cpk
+cmk_gnv
+cmk_sav
+cmk_jax
+cmk_chs
+#cmk-pie
+
