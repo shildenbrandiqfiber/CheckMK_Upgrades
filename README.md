@@ -23,5 +23,5 @@ Playbook will upgrade checkmk:
 **ansible-playbook -vvv playbooks/checkmk_upgrade.yml
 
 Playbook will cleanup old plugins, download and install new updated plugins
-**ansible-playbook -vvv playbooks/checkmk_plugins_remove_install.yml
+**ansible-playbook -vvv playbooks/checkmk_plugins_remove_install.yml --extra-vars "plugin_repo=https://github.com/iqfiber/V2_checkmk_plugins"
 
